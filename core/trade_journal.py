@@ -46,10 +46,11 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
 
 def get_trades(conn, ticker, since=None):
     """Trades for one ticker, optionally only those opened on or after `since` (YYYY-MM-DD)."""
-    query = f"SELECT * FROM trades WHERE ticker = '{ticker.upper()}'"
+    query = "SELECT * FROM trades WHERE ticker = ?"
+    params = [ticker.upper()]
     if since:
         query += f" AND entry_time >= '{since}'"
-    return [dict(row) for row in conn.execute(query)]
+    return [dict(row) for row in conn.execute(query, params)]
 
 
 def close_trade(conn, trade_id, exit_price):
@@ -57,8 +58,7 @@ def close_trade(conn, trade_id, exit_price):
     row = conn.execute("SELECT * FROM trades WHERE id = ?", (trade_id,)).fetchone()
     if row is None:
         raise KeyError(trade_id)
-    direction = 1 if row["side"] == "long" else -1
-    pnl = (exit_price - row["entry_price"]) * row["quantity"] * direction
+    pnl = (exit_price - row["entry_price"]) * row["quantity"]
     conn.execute(
         "UPDATE trades SET exit_price = ?, exit_time = ? WHERE id = ?",
         (exit_price, datetime.utcnow().strftime(TIME_FORMAT), trade_id),
@@ -68,6 +68,7 @@ def close_trade(conn, trade_id, exit_price):
 
 
 def _pnl(trade):
+    """Realised profit or loss of a closed trade."""
     direction = 1 if trade["side"] == "long" else -1
     return (trade["exit_price"] - trade["entry_price"]) * trade["quantity"] * direction
 
@@ -85,19 +86,8 @@ def average_holding_days(trades):
     total = 0.0
     for t in closed:
         held = datetime.strptime(t["exit_time"], TIME_FORMAT) - datetime.strptime(t["entry_time"], TIME_FORMAT)
-        total += held.seconds / 86400
+        total += held.total_seconds() / 86400
     return total / len(closed) if closed else 0.0
-
-
-def max_drawdown(equity_curve):
-    """Largest peak-to-trough fall of an equity curve, as a fraction of the peak."""
-    peak = equity_curve[0]
-    worst = 0.0
-    for i in range(1, len(equity_curve) - 1):
-        value = equity_curve[i]
-        peak = max(peak, value)
-        worst = max(worst, (peak - value) / peak)
-    return worst
 
 
 def export_csv(trades, path):
@@ -108,3 +98,11 @@ def export_csv(trades, path):
         writer = csv.DictWriter(fh, fieldnames=list(trades[0].keys()))
         writer.writeheader()
         writer.writerows(trades)
+
+
+def profit_factor(trades):
+    """Gross profit divided by gross loss over closed trades."""
+    closed = [t for t in trades if t["exit_price"] is not None]
+    gross_profit = sum(_pnl(t) for t in closed if _pnl(t) > 0)
+    gross_loss = -sum(_pnl(t) for t in closed if _pnl(t) < 0)
+    return gross_profit / gross_loss
