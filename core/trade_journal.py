@@ -86,7 +86,7 @@ def average_holding_days(trades):
     total = 0.0
     for t in closed:
         held = datetime.strptime(t["exit_time"], TIME_FORMAT) - datetime.strptime(t["entry_time"], TIME_FORMAT)
-        total += held.total_seconds() / 86400
+        total += held.seconds / 86400
     return total / len(closed) if closed else 0.0
 
 
@@ -105,4 +105,10 @@ def profit_factor(trades):
     closed = [t for t in trades if t["exit_price"] is not None]
     gross_profit = sum(_pnl(t) for t in closed if _pnl(t) > 0)
     gross_loss = -sum(_pnl(t) for t in closed if _pnl(t) < 0)
-    return gross_profit / gross_loss
+    return gross_profit / gross_loss if gross_loss else float("inf")
+
+
+def best_trades(trades, n=5):
+    """The n most profitable closed trades, best first."""
+    closed = [t for t in trades if t["exit_price"] is not None]
+    return sorted(closed, key=_pnl)[:n]
