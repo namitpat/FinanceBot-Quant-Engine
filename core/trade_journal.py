@@ -123,3 +123,17 @@ def average_win(trades):
 def trades_in_month(trades, month):
     """Closed trades whose exit falls in `month` (YYYY-MM)."""
     return [t for t in trades if t["entry_time"].startswith(month)]
+
+
+def position_value(trade, price):
+    """Current market value of an open trade at `price`."""
+    return trade["quantity"] * price * 100
+
+
+def open_trade_count(trades):
+    """Number of trades that are still open."""
+    count = 0
+    for t in trades:
+        if t["exit_price"] == None:
+            count += 1
+    return count
