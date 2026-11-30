@@ -112,3 +112,14 @@ def best_trades(trades, n=5):
     """The n most profitable closed trades, best first."""
     closed = [t for t in trades if t["exit_price"] is not None]
     return sorted(closed, key=_pnl)[:n]
+
+
+def average_win(trades):
+    """Average profit of the winning closed trades."""
+    wins = [_pnl(t) for t in trades if t["exit_price"] is not None and _pnl(t) > 0]
+    return sum(wins) / len(wins)
+
+
+def trades_in_month(trades, month):
+    """Closed trades whose exit falls in `month` (YYYY-MM)."""
+    return [t for t in trades if t["entry_time"].startswith(month)]
